@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HKDSE ICT: Syntax Stabilizer v1.5</title>
+    <style>
+        :root {
+            --bg-color: #1e1e1e;
+            --code-bg: #252526;
+            --sidebar-bg: #333333;
+            --accent: #007acc;
+            --success: #2da042;
+            --success-text: #4ec9b0;
+            --error: #f44747;
+            --text-main: #d4d4d4;
+            --keyword: #569cd6;
+            --string: #ce9178;
+            --number: #b5cea8;
+        }
+
+        body {
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Header */
+        header {
+            background-color: var(--sidebar-bg);
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #000;
+        }
+
+        h1 { margin: 0; font-size: 1.2rem; color: var(--accent); }
+        .stats { font-size: 0.9rem; }
+
+        /* Main Layout */
+        .container {
+            display: flex;
+            flex: 1;
+            position: relative;
+        }
+
+        /* Code Editor Window */
+        .editor-window {
+            flex: 2;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .tab-bar {
+            background-color: var(--code-bg);
+            padding: 5px 20px;
+            width: fit-content;
+            border-top: 2px solid var(--accent);
+            font-size: 0.8rem;
+        }
+
+        .code-block {
+            background-color: var(--code-bg);
+            flex: 1;
+            padding: 20px;
+            border-radius: 0 5px 5px 5px;
+            font-size: 1.1rem;
+            line-height: 1.6;
+            position: relative;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            white-space: pre-wrap;
+            overflow-y: auto;
+        }
+
+        .line-numbers {
+            color: #858585;
+            margin-right: 15px;
+            user-select: none;
+            border-right: 1px solid #444;
+            padding-right: 10px;
+            display: inline-block;
+            text-align: right;
+            min-width: 25px;
+        }
+
+        /* The "Blank" to fill */
+        .missing-code {
+            border-bottom: 2px dashed var(--error);
+            color: var(--error);
+            font-weight: bold;
+            padding: 0 5px;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; }
+            100% { opacity: 0.6; }
+        }
+
+        /* Interaction Panel */
+        .control-panel {
+            flex: 1;
+            background-color: #2d2d2d;
+            padding: 20px;
+            border-left: 1px solid #000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .instruction {
+            margin-bottom: 20px;
+            color: #9cdcfe;
+            font-size: 1rem;
+        }
+
+        .btn-grid {
+            display: grid;
+            gap: 15px;
+        }
+
+        button {
+            background-color: var(--sidebar-bg);
+            color: var(--text-main);
+            border: 1px solid var(--accent);
+            padding: 15px;
+            font-family: inherit;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: left;
+        }
+
+        button:hover {
+            background-color: var(--accent);
+            color: white;
+            transform: translateX(5px);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Feedback Terminal */
+        .terminal {
+            height: 150px;
+            background-color: #000;
+            border-top: 1px solid #444;
+            padding: 10px 20px;
+            overflow-y: auto;
+            font-size: 0.9rem;
+        }
+
+        .log-entry { margin: 5px 0; }
+        .log-success { color: var(--success-text); }
+        .log-error { color: var(--error); }
+        .log-info { color: #aaa; }
+
+        /* TOAST NOTIFICATIONS */
+        .toast {
+            position: absolute;
+            top: 40px;
+            right: 40px;
+            padding: 15px 25px;
+            border-radius: 4px;
+            color: white;
+            font-weight: bold;
+            font-size: 1rem;
+            opacity: 0;
+            transform: translateY(-20px);
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 50;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+        }
+
+        .toast.show { opacity: 1; transform: translateY(0); }
+        .toast-success { background-color: var(--success); border-left: 5px solid #fff; }
+        .toast-error { background-color: #d03030; border-left: 5px solid #fff; }
+
+        /* Modals */
+        .modal {
+            display: flex;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .modal-content {
+            background: var(--sidebar-bg);
+            padding: 40px;
+            border: 2px solid var(--accent);
+            text-align: center;
+            max-width: 500px;
+            box-shadow: 0 0 20px rgba(0,122,204, 0.5);
+        }
+        .action-btn {
+            background: var(--success);
+            border: none;
+            color: #000;
+            font-weight: bold;
+            margin-top: 20px;
+            text-align: center;
+            width: 100%;
+            padding: 15px;
+            font-size: 1.1rem;
+            cursor: pointer;
+        }
+        .action-btn:hover { background: #fff; color: #000; }
+        
+        .score-display {
+            font-size: 3rem;
+            color: var(--success-text);
+            margin: 20px 0;
+            font-weight: bold;
+        }
+
+        /* Syntax Highlighting */
+        .kwd { color: var(--keyword); } 
+        .str { color: var(--string); } 
+        .num { color: var(--number); } 
+        .cmmt { color: #6a9955; } 
+
+    </style>
+</head>
+<body>
+
+<header>
+    <div style="display:flex; align-items:center;">
+        <span>PROJECT: </span>
+        <span style="color:var(--success-text); margin-left:10px; font-weight:bold;"> HKDSE_CORE_REPAIR</span>
+    </div>
+    <div class="stats">
+        Modules: <span id="currentQ">0</span>/5 | System Health: <span id="health">100</span>%
+    </div>
+</header>
+
+<div class="container">
+    <div class="editor-window">
+        <div class="tab-bar">logic_module.py</div>
+        <div id="toast" class="toast"></div>
+        <div class="code-block" id="codeDisplay">
+            <div style="color: #666; padding: 20px;">System Standby...</div>
+        </div>
+    </div>
+
+    <div class="control-panel">
+        <div class="instruction">
+            <p>> SYSTEM ALERT</p>
+            <p id="questionText">Waiting for initialization...</p>
+        </div>
+        <div class="btn-grid" id="optionsGrid">
+            </div>
+    </div>
+</div>
+
+<div class="terminal" id="terminal">
+    <div class="log-entry log-info">> Boot sequence initiated...</div>
+</div>
+
+<div class="modal" id="startModal">
+    <div class="modal-content">
+        <h1 style="margin-bottom: 20px;">SYNTAX STABILIZER</h1>
+        <p>HKDSE ICT Training Simulation</p>
+        <p style="font-size: 0.9rem; color: #888; margin-bottom: 20px;">Restore the corrupted logic blocks to prevent system failure.</p>
+        <button class="action-btn" onclick="startGameSequence()">INITIALIZE SYSTEM</button>
+    </div>
+</div>
+
+<div class="modal" id="endModal" style="display:none;">
+    <div class="modal-content">
+        <h2 id="endTitle">Sequence Complete</h2>
+        <div class="score-display" id="finalPercentage">0%</div>
+        <p id="endMessage"></p>
+        <button class="action-btn" onclick="startGameSequence()">START NEW SESSION</button>
+    </div>
+</div>
+
+<script>
+    // --- QUESTION BANK (15 Items) ---
+    const questionBank = [
+        {
+            id: 1,
+            description: "Validate that the exam score is valid (0-100).",
+            preCode: `<span class="kwd">def</span> validate(score):
+    <span class="cmmt"># Range: 0 to 100 inclusive</span>
+    <span class="kwd">if</span> `,
+            postCode: `:
+        <span class="kwd">return</span> <span class="kwd">True</span>
+    <span class="kwd">else</span>:
+        <span class="kwd">return</span> <span class="kwd">False</span>`,
+            options: [
+                { text: "score >= 0 and score <= 100", correct: true },
+                { text: "score >= 0 or score <= 100", correct: false },
+                { text: "0 > score > 100", correct: false },
+                { text: "not (score < 0 and score > 100)", correct: false }
+            ],
+            explanation: "We need both conditions to be true simultaneously. Using 'or' would allow invalid numbers."
+        },
+        {
+            id: 2,
+            description: "Robot moves while path is clear AND battery exists.",
+            preCode: `battery = <span class="num">100</span>
+path_clear = <span class="kwd">True</span>
+
+<span class="kwd">while</span> `,
+            postCode: `:
+    robot.move()
+    battery -= <span class="num">1</span>
+    path_clear = check_sensors()`,
+            options: [
+                { text: "path_clear == True and battery > 0", correct: true },
+                { text: "path_clear == True or battery > 0", correct: false },
+                { text: "path_clear != False or battery == 0", correct: false },
+                { text: "not (path_clear and battery)", correct: false }
+            ],
+            explanation: "The loop must continue only when BOTH conditions are met."
+        },
+        {
+            id: 3,
+            description: "Leap Year Logic (Divisible by 4 AND NOT 100, OR divisible by 400).",
+            preCode: `year = <span class="num">2024</span>
+<span class="kwd">if</span> (year % <span class="num">4</span> == <span class="num">0</span> <span class="kwd">and</span> year % <span class="num">100</span> != <span class="num">0</span>) `,
+            postCode: ` (year % <span class="num">400</span> == <span class="num">0</span>):
+    <span class="kwd">print</span>(<span class="str">"Leap Year"</span>)
+<span class="kwd">else</span>:
+    <span class="kwd">print</span>(<span class="str">"Normal Year"</span>)`,
+            options: [
+                { text: "or", correct: true },
+                { text: "and", correct: false },
+                { text: "not", correct: false },
+                { text: "xor", correct: false }
+            ],
+            explanation: "We need 'or' to connect the two major conditions (Standard Leap vs Century Leap)."
+        },
+        {
+            id: 4,
+            description: "Loop until user enters 'Y' or 'N' (Input Validation).",
+            preCode: `choice = input(<span class="str">"Continue? (Y/N)"</span>)
+
+<span class="kwd">while</span> `,
+            postCode: `:
+    <span class="kwd">print</span>(<span class="str">"Invalid input."</span>)
+    choice = input(<span class="str">"Continue? (Y/N)"</span>)`,
+            options: [
+                { text: "choice != 'Y' and choice != 'N'", correct: true },
+                { text: "choice != 'Y' or choice != 'N'", correct: false },
+                { text: "not (choice == 'Y' and choice == 'N')", correct: false },
+                { text: "choice == 'Y' or choice == 'N'", correct: false }
+            ],
+            explanation: "Loop continues while input is NEITHER Y NOR N. (not Y) AND (not N)."
+        },
+        {
+            id: 5,
+            description: "Sum numbers that are positive AND even.",
+            preCode: `total = <span class="num">0</span>
+data = [<span class="num">-2</span>, <span class="num">4</span>, <span class="num">5</span>, <span class="num">8</span>, <span class="num">-6</span>]
+
+<span class="kwd">for</span> x <span class="kwd">in</span> data:
+    <span class="kwd">if</span> `,
+            postCode: `:
+        total = total + x`,
+            options: [
+                { text: "x > 0 and x % 2 == 0", correct: true },
+                { text: "x > 0 or x % 2 == 0", correct: false },
+                { text: "x >= 0 and x % 2 != 0", correct: false },
+                { text: "not (x < 0 or x % 2 == 0)", correct: false }
+            ],
+            explanation: "Selection: x must be positive (>0) AND even (divisible by 2)."
+        },
+        {
+            id: 6,
+            description: "Login System: Check Username AND Password.",
+            preCode: `user = input(<span class="str">"Username:"</span>)
+pw = input(<span class="str">"Password:"</span>)
+
+<span class="kwd">if</span> `,
+            postCode: `:
+    <span class="kwd">print</span>(<span class="str">"Access Granted"</span>)
+<span class="kwd">else</span>:
+    <span class="kwd">print</span>(<span class="str">"Access Denied"</span>)`,
+            options: [
+                { text: "user == 'admin' and pw == '1234'", correct: true },
+                { text: "user == 'admin' or pw == '1234'", correct: false },
+                { text: "user = 'admin' and pw = '1234'", correct: false },
+                { text: "not (user != 'admin' and pw != '1234')", correct: false }
+            ],
+            explanation: "Security requires BOTH the username and password to match exactly."
+        },
+        {
+            id: 7,
+            description: "Discount: Give discount if Member OR spent over $1000.",
+            preCode: `is_member = <span class="kwd">False</span>
+spending = <span class="num">1200</span>
+
+<span class="kwd">if</span> `,
+            postCode: `:
+    discount = <span class="num">0.1</span>
+<span class="kwd">else</span>:
+    discount = <span class="num">0.0</span>`,
+            options: [
+                { text: "is_member or spending > 1000", correct: true },
+                { text: "is_member and spending > 1000", correct: false },
+                { text: "is_member and spending >= 1000", correct: false },
+                { text: "not is_member or spending < 1000", correct: false }
+            ],
+            explanation: "Only one condition needs to be true to qualify for the benefit."
+        },
+        {
+            id: 8,
+            description: "Count vowels in a string.",
+            preCode: `text = <span class="str">"Hello World"</span>
+count = <span class="num">0</span>
+<span class="kwd">for</span> char <span class="kwd">in</span> text:
+    <span class="kwd">if</span> `,
+            postCode: `:
+        count += <span class="num">1</span>`,
+            options: [
+                { text: "char in 'aeiouAEIOU'", correct: true },
+                { text: "char == 'aeiou'", correct: false },
+                { text: "char or 'aeiou'", correct: false },
+                { text: "char not in 'aeiou'", correct: false }
+            ],
+            explanation: "The 'in' operator checks if the character exists within the string of vowels."
+        },
+        {
+            id: 9,
+            description: "Temperature Alarm: Trigger if Freezing OR Boiling.",
+            preCode: `<span class="kwd">def</span> check_temp(t):
+    <span class="cmmt"># Alarm if below 0 or above 100</span>
+    <span class="kwd">if</span> `,
+            postCode: `:
+        <span class="kwd">return</span> <span class="str">"ALARM"</span>
+    <span class="kwd">return</span> <span class="str">"OK"</span>`,
+            options: [
+                { text: "t < 0 or t > 100", correct: true },
+                { text: "t < 0 and t > 100", correct: false },
+                { text: "0 < t < 100", correct: false },
+                { text: "t <= 0 and t >= 100", correct: false }
+            ],
+            explanation: "Extreme conditions are at opposite ends of the number line, so we use OR."
+        },
+        {
+            id: 10,
+            description: "Check if Triangle is Valid (Sum of any two sides > third).",
+            preCode: `a, b, c = <span class="num">3</span>, <span class="num">4</span>, <span class="num">5</span>
+
+<span class="kwd">if</span> `,
+            postCode: `:
+    <span class="kwd">print</span>(<span class="str">"Valid Triangle"</span>)`,
+            options: [
+                { text: "(a+b>c) and (a+c>b) and (b+c>a)", correct: true },
+                { text: "(a+b>c) or (a+c>b) or (b+c>a)", correct: false },
+                { text: "a+b+c > 0", correct: false },
+                { text: "(a>b) and (b>c)", correct: false }
+            ],
+            explanation: "Geometry rule: ALL three combinations must satisfy the inequality."
+        },
+        {
+            id: 11,
+            description: "Sentinel Loop: Stop when input is -1.",
+            preCode: `num = int(input(<span class="str">"Enter number (-1 to stop): "</span>))
+total = <span class="num">0</span>
+
+<span class="kwd">while</span> `,
+            postCode: `:
+    total += num
+    num = int(input(<span class="str">"Enter number: "</span>))`,
+            options: [
+                { text: "num != -1", correct: true },
+                { text: "num == -1", correct: false },
+                { text: "num > -1", correct: false },
+                { text: "not num", correct: false }
+            ],
+            explanation: "The loop runs as long as the sentinel value (-1) has NOT been entered."
+        },
+        {
+            id: 12,
+            description: "List Search: Stop if found OR end of list reached.",
+            preCode: `found = <span class="kwd">False</span>
+i = <span class="num">0</span>
+target = <span class="num">55</span>
+
+<span class="kwd">while</span> `,
+            postCode: `:
+    <span class="kwd">if</span> data[i] == target:
+        found = <span class="kwd">True</span>
+    i += <span class="num">1</span>`,
+            options: [
+                { text: "not found and i < len(data)", correct: true },
+                { text: "found == True or i < len(data)", correct: false },
+                { text: "found != True and i > len(data)", correct: false },
+                { text: "not (found or i < len(data))", correct: false }
+            ],
+            explanation: "We continue searching only if we haven't found it yet AND we haven't run out of items."
+        },
+        {
+            id: 13,
+            description: "Rollercoaster Entry: Height > 140 AND (Age > 12 OR has_parent).",
+            preCode: `height = <span class="num">150</span>
+age = <span class="num">10</span>
+has_parent = <span class="kwd">True</span>
+
+<span class="kwd">if</span> `,
+            postCode: `:
+    <span class="kwd">print</span>(<span class="str">"Enjoy the ride!"</span>)`,
+            options: [
+                { text: "height > 140 and (age > 12 or has_parent)", correct: true },
+                { text: "height > 140 or age > 12 or has_parent", correct: false },
+                { text: "(height > 140 and age > 12) or has_parent", correct: false },
+                { text: "height > 140 and age > 12 and has_parent", correct: false }
+            ],
+            explanation: "Nested Logic: Height is mandatory. The secondary requirement can be met by Age OR Parent."
+        },
+        {
+            id: 14,
+            description: "Exclusive Range: Accept number if NOT between 10 and 20.",
+            preCode: `x = <span class="num">25</span>
+<span class="cmmt"># Accept if x < 10 or x > 20</span>
+<span class="kwd">if</span> `,
+            postCode: `:
+    <span class="kwd">print</span>(<span class="str">"Accepted"</span>)`,
+            options: [
+                { text: "not (x >= 10 and x <= 20)", correct: true },
+                { text: "not (x >= 10 or x <= 20)", correct: false },
+                { text: "x > 10 and x < 20", correct: false },
+                { text: "x != 10 and x != 20", correct: false }
+            ],
+            explanation: "Using De Morgan's Law: Being outside the range [10, 20] is the same as NOT being inside it."
+        },
+        {
+            id: 15,
+            description: "Game Over: Lives reach 0 OR Time runs out.",
+            preCode: `lives = <span class="num">3</span>
+time_left = <span class="num">0</span>
+
+<span class="kwd">if</span> `,
+            postCode: `:
+    <span class="kwd">print</span>(<span class="str">"GAME OVER"</span>)`,
+            options: [
+                { text: "lives == 0 or time_left == 0", correct: true },
+                { text: "lives == 0 and time_left == 0", correct: false },
+                { text: "lives != 0 and time_left != 0", correct: false },
+                { text: "lives < 0 or time_left > 0", correct: false }
+            ],
+            explanation: "If either failure condition happens, the game ends."
+        }
+    ];
+
+    const successPhrases = ["Code Compiled!", "Logic Optimized!", "Syntax Perfect!", "System Green!", "Excellent Work!"];
+    const failPhrases = ["Logic Error", "Syntax Mismatch", "Compilation Failed", "Runtime Exception"];
+
+    // Game State
+    let sessionQuestions = [];
+    let currentQIndex = 0;
+    let health = 100;
+    let correctCount = 0;
+    let isProcessing = false;
+
+    // --- UTILITIES ---
+    
+    function shuffleArray(array) {
+        // Deep clone first to avoid reference issues
+        let arr = JSON.parse(JSON.stringify(array));
+        for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+    }
+
+    // Called by the Start Button
+    function startGameSequence() {
+        document.getElementById('startModal').style.display = 'none';
+        document.getElementById('endModal').style.display = 'none';
+        initGame();
+    }
+
+    function initGame() {
+        try {
+            // Reset Stats
+            currentQIndex = 0;
+            health = 100;
+            correctCount = 0;
+            isProcessing = false;
+
+            // FIX: Removed invalid 'score' reference
+            // document.getElementById('score').textContent = '0'; <-- DELETED
+
+            document.getElementById('health').textContent = '100';
+            document.getElementById('health').style.color = 'var(--success-text)';
+            document.getElementById('terminal').innerHTML = '<div class="log-entry log-info">> System rebooted...</div><div class="log-entry log-info">> Loading new modules...</div>';
+            
+            // Select 5 Random Questions from the 15
+            const shuffledBank = shuffleArray(questionBank);
+            sessionQuestions = shuffledBank.slice(0, 5);
+
+            renderLevel();
+        } catch (e) {
+            console.error(e);
+            alert("System Error: " + e.message);
+        }
+    }
+
+    function renderLevel() {
+        if(currentQIndex >= sessionQuestions.length) {
+            endGame(true);
+            return;
+        }
+
+        const level = sessionQuestions[currentQIndex];
+        
+        // UI Updates
+        document.getElementById('currentQ').textContent = currentQIndex + 1;
+        const codeDisplay = document.getElementById('codeDisplay');
+        const questionText = document.getElementById('questionText');
+        const optionsGrid = document.getElementById('optionsGrid');
+
+        // Render Code
+        let codeLines = (level.preCode + '<span class="missing-code">__________</span>' + level.postCode).split('\n');
+        let html = '';
+        codeLines.forEach((line, index) => {
+            html += `<div style="display:flex;"><span class="line-numbers">${index + 1}</span> <span>${line}</span></div>`;
+        });
+        codeDisplay.innerHTML = html;
+        questionText.textContent = `// MODULE ${level.id}: ${level.description}`;
+
+        // Prepare and Shuffle Options
+        const currentOptions = shuffleArray(level.options);
+
+        // Render Buttons
+        optionsGrid.innerHTML = '';
+        currentOptions.forEach((opt) => {
+            const btn = document.createElement('button');
+            btn.textContent = opt.text;
+            // Use closure to capture correct state
+            btn.onclick = function() { checkAnswer(opt.correct, opt.text, level); };
+            optionsGrid.appendChild(btn);
+        });
+    }
+
+    function showToast(message, isSuccess) {
+        const toast = document.getElementById('toast');
+        toast.textContent = message;
+        toast.className = `toast show ${isSuccess ? 'toast-success' : 'toast-error'}`;
+        toast.innerHTML = (isSuccess ? '&#10004; ' : '&#9888; ') + message;
+        setTimeout(() => toast.className = 'toast', 2000);
+    }
+
+    function log(msg, type='info') {
+        const terminal = document.getElementById('terminal');
+        const entry = document.createElement('div');
+        entry.className = `log-entry log-${type}`;
+        entry.textContent = `> ${msg}`;
+        terminal.appendChild(entry);
+        terminal.scrollTop = terminal.scrollHeight;
+    }
+
+    function checkAnswer(isCorrect, text, level) {
+        if(isProcessing) return;
+        isProcessing = true;
+
+        const btns = document.getElementById('optionsGrid').children;
+        Array.from(btns).forEach(b => b.disabled = true);
+        
+        log("Compiling...");
+
+        setTimeout(() => {
+            if (isCorrect) {
+                // Correct Logic
+                correctCount++;
+                const randomMsg = successPhrases[Math.floor(Math.random() * successPhrases.length)];
+                showToast(randomMsg, true);
+                log("Module verified.", "success");
+                log(`NOTE: ${level.explanation}`, "info");
+
+                // Update Code Visual
+                const missingCode = document.querySelector('.missing-code');
+                if(missingCode) {
+                    missingCode.textContent = text;
+                    missingCode.style.color = 'var(--success-text)';
+                    missingCode.style.borderBottom = 'none';
+                    missingCode.style.animation = 'none';
+                }
+
+                setTimeout(() => {
+                    currentQIndex++;
+                    isProcessing = false;
+                    renderLevel();
+                }, 2000);
+
+            } else {
+                // Incorrect Logic
+                const randomMsg = failPhrases[Math.floor(Math.random() * failPhrases.length)];
+                showToast(randomMsg, false);
+                log("Logic error detected.", "error");
+                log(`HINT: ${level.explanation}`, "info");
+                
+                health -= 20;
+                document.getElementById('health').textContent = health;
+                document.getElementById('health').style.color = '#f44747';
+
+                if(health <= 0) {
+                    endGame(false);
+                } else {
+                    setTimeout(() => {
+                        isProcessing = false;
+                        Array.from(btns).forEach(b => b.disabled = false);
+                        document.getElementById('health').style.color = '#d4d4d4';
+                    }, 2500);
+                }
+            }
+        }, 500);
+    }
+
+    function endGame(victory) {
+        const modal = document.getElementById('endModal');
+        const title = document.getElementById('endTitle');
+        const msg = document.getElementById('endMessage');
+        const finalScore = document.getElementById('finalPercentage');
+
+        let percentage = Math.round((correctCount / 5) * 100);
+
+        modal.style.display = 'flex';
+        finalScore.textContent = percentage + "%";
+
+        if(victory) {
+            title.textContent = "SYSTEM RESTORED";
+            title.style.color = "var(--success-text)";
+            msg.textContent = "All modules active. The system is stable.";
+        } else {
+            title.textContent = "SYSTEM CRITICAL";
+            title.style.color = "var(--error)";
+            msg.textContent = "Kernel panic. Too many errors.";
+        }
+    }
+</script>
+</body>
+</html>
